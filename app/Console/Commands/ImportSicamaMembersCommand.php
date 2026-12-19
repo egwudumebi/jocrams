@@ -129,7 +129,7 @@ class ImportSicamaMembersCommand extends Command
         $cards = 0;
 
         foreach ($rows as $row) {
-            DB::transaction(function () use ($row, $tier, $expiresAt, $issueCards, $sendResets, $credentialService, &$created, &$updated, &$cards) {
+            DB::transaction(function () use ($row, $tier, $expiresAt, $issueCards, $sendResets, $credentialPack, &$created, &$updated, &$cards) {
                 $user = User::query()->where('email', $row['email'])->first();
                 $isNewUser = false;
 
@@ -218,7 +218,7 @@ class ImportSicamaMembersCommand extends Command
                 }
 
                 if ($issueCards) {
-                    $credentialPack->issuePack($member->fresh(['user.profile', 'tier']), 'sicama', deliverEmail: false);
+                    $credentialPack->issuePack($member->fresh(['user.profile', 'tier']), 'sicama');
                     $cards++;
                 }
 

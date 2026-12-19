@@ -8,6 +8,7 @@ use App\Mail\JournalNotificationMail;
 use App\Models\JournalSubmission;
 use App\Models\NotificationLog;
 use App\Models\User;
+use App\Support\Journal\ManuscriptCode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -47,33 +48,48 @@ class JournalSubmissionNotifier
         );
     }
 
-    public function notifyReviewerAssigned(string $submissionUuid, string $reviewerId, ?string $dueAt): void
-    {
+    public function notifyReviewerAssigned(
+        string $submissionUuid,
+        string $reviewerId,
+        ?string $dueAt,
+        ?string $temporaryPassword = null,
+        ?string $manuscriptId = null,
+    ): void {
         $submission = $this->requireSubmission($submissionUuid);
         $reviewer = $this->userContact($reviewerId);
+        $manuscriptId = $manuscriptId ?: app(ManuscriptCode::class)->ensure($submission);
+        $dueLine = $dueAt ? "Due date: {$dueAt}\n" : '';
 
         if ($reviewer !== null) {
-            $dueLine = $dueAt ? "Due date: {$dueAt}\n" : '';
+            $access = $temporaryPassword
+                ? "A reviewer account is ready for this email.\nLogin email: {$reviewer['email']}\nTemporary password: {$temporaryPassword}\nChange this password after you sign in.\n"
+                : "Sign in with the account for {$reviewer['email']}.\n";
 
             $this->queueEmail(
                 recipientUserUuid: $reviewer['id'],
                 recipientEmail: $reviewer['email'],
                 event: 'journal.reviewer.assignment',
-                subject: 'New manuscript assigned for review',
+                subject: "Invitation to review manuscript {$manuscriptId}",
                 body: "Hello {$reviewer['name']},\n\n"
-                    ."You have been assigned to review \"{$submission->title}\".\n"
+                    ."You are invited to review a manuscript.\n\n"
+                    ."Manuscript ID: {$manuscriptId}\n"
+                    ."Title: {$submission->title}\n"
                     .$dueLine
-                    ."\nPlease sign in and open your reviewer queue.\n",
+                    ."\n{$access}\n"
+                    ."Open your reviewer queue after you sign in.\n",
+                manuscriptId: $manuscriptId,
             );
         }
 
         $this->queueToAuthor(
             $submission,
             event: 'journal.submission.under_review',
-            subject: 'Your manuscript is under review',
+            subject: "Your manuscript {$manuscriptId} is under review",
             body: $this->greeting($submission)."\n\n"
                 ."Your submission \"{$submission->title}\" is now under review.\n"
+                ."Manuscript ID: {$manuscriptId}\n"
                 ."We will notify you when there is an update.\n",
+            manuscriptId: $manuscriptId,
         );
     }
 
@@ -211,6 +227,7 @@ class JournalSubmissionNotifier
         string $event,
         string $subject,
         string $body,
+        ?string $manuscriptId = null,
     ): void {
         $email = trim($submission->author_email);
         if ($email === '') {
@@ -223,6 +240,7 @@ class JournalSubmissionNotifier
             event: $event,
             subject: $subject,
             body: $body,
+            manuscriptId: $manuscriptId,
         );
     }
 
@@ -232,6 +250,7 @@ class JournalSubmissionNotifier
         string $event,
         string $subject,
         string $body,
+        ?string $manuscriptId = null,
     ): void {
         $user = $recipientUserUuid
             ? User::query()->where('uuid', $recipientUserUuid)->first()
@@ -242,6 +261,7 @@ class JournalSubmissionNotifier
             'notifiable_id' => $user?->getKey(),
             'channel' => NotificationChannel::Email,
             'event' => $event,
+            'manuscript_id' => $manuscriptId,
             'recipient' => $recipientEmail,
             'subject' => $subject,
             'body' => $body,
@@ -256,7 +276,7 @@ class JournalSubmissionNotifier
         }
 
         if ($user) {
-            $this->queueInApp($user, $event, $subject, $body);
+            $this->queueInApp($user, $event, $subject, $body, $manuscriptId);
         }
     }
 
@@ -265,12 +285,14 @@ class JournalSubmissionNotifier
         string $event,
         string $subject,
         string $body,
+        ?string $manuscriptId = null,
     ): void {
         NotificationLog::query()->create([
             'notifiable_type' => $user->getMorphClass(),
             'notifiable_id' => $user->getKey(),
             'channel' => NotificationChannel::InApp,
             'event' => $event,
+            'manuscript_id' => $manuscriptId,
             'recipient' => $user->email,
             'subject' => $subject,
             'body' => $body,

@@ -4,28 +4,33 @@
     <meta charset="utf-8">
     <title>SICAMA Membership Card — {{ $member->user->name }}</title>
     <style>
-        @page { margin: 0; size: 242.64pt 152.52pt; }
+        /* Extra 2.5pt height avoids DomPDF edge clipping on the bottom band. */
+        @page { margin: 0; size: 242.64pt 155pt; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: DejaVu Sans, sans-serif; color: #111; font-size: 8px; }
         .page {
             position: relative;
             width: 242.64pt;
-            height: 152.52pt;
+            height: 155pt;
             overflow: hidden;
             page-break-after: always;
         }
         .page-back { page-break-after: auto; }
+        /* DomPDF clips absolute bottom:0 — use top-based placement instead. */
         .band-top {
             position: absolute; left: 0; top: 0; right: 0;
             height: 30pt; background: #156082; color: #fff;
         }
         .band-bottom {
-            position: absolute; left: 0; bottom: 0; right: 0;
+            position: absolute; left: 0; right: 0; top: 138.52pt;
             height: 14pt; background: #156082; color: #fff;
             text-align: center; line-height: 14pt;
             font-size: 7.5pt; font-weight: bold; letter-spacing: 0.3pt;
         }
-        .band-bottom-thin { height: 7pt; }
+        .band-bottom-thin {
+            position: absolute; left: 0; right: 0; top: 145.52pt;
+            height: 7pt; background: #156082;
+        }
         .logo {
             position: absolute; left: 7pt; top: 4pt;
             width: 22pt; height: 22pt; background: #fff; border-radius: 50%;
@@ -40,13 +45,14 @@
         .org-short {
             font-size: 11pt; font-weight: bold; letter-spacing: 1.2pt; margin-top: 0.5pt;
         }
-        .hdr-back .org-short { margin-top: 0; }
-        .hdr-back .org-full { margin-top: 1pt; }
+        .hdr-back .org-short { margin-top: 0; font-size: 10.5pt; }
+        .hdr-back .org-full { margin-top: 0.5pt; font-size: 4.8pt; }
         .body {
-            position: absolute; left: 0; right: 0; top: 30pt; bottom: 14pt;
+            position: absolute; left: 0; right: 0; top: 30pt;
+            height: 108.52pt;
             background: #fff; overflow: hidden;
         }
-        .body-back { bottom: 7pt; }
+        .body-back { height: 115.52pt; }
         .wm {
             position: absolute; left: -18pt; top: 28pt; width: 300pt;
             font-size: 15pt; font-weight: bold; color: #e6e6e6;
@@ -75,29 +81,29 @@
         .bold { font-weight: bold; }
         .meta-line { margin-top: 1pt; }
         .back-title {
-            text-align: center; font-size: 9.5pt; font-weight: bold;
-            letter-spacing: 0.5pt; text-decoration: underline; margin-top: 4pt;
+            text-align: center; font-size: 9pt; font-weight: bold;
+            letter-spacing: 0.5pt; text-decoration: underline; margin-top: 3pt;
         }
         .back-copy {
-            margin-top: 4pt; font-size: 6pt; line-height: 1.25;
+            margin-top: 3pt; font-size: 5.8pt; line-height: 1.22;
             text-align: center; padding: 0 10pt;
         }
-        .back-h { margin-top: 4pt; text-align: center; font-size: 6.4pt; font-weight: bold; }
-        .back-c { margin-top: 2pt; text-align: center; font-size: 6pt; line-height: 1.3; }
+        .back-h { margin-top: 3pt; text-align: center; font-size: 6.2pt; font-weight: bold; }
+        .back-c { margin-top: 1.5pt; text-align: center; font-size: 5.8pt; line-height: 1.25; }
         .email { color: #156082; text-decoration: underline; }
         .sig-wrap {
-            position: absolute; left: 6pt; right: 6pt; bottom: 4pt;
+            position: absolute; left: 5pt; right: 5pt; top: 74pt;
             height: 36pt;
         }
         .sig-col { position: absolute; top: 0; width: 34%; text-align: center; }
         .sig-col-1 { left: 0; }
-        .sig-col-2 { left: 34%; }
-        .sig-col-3 { left: 68%; width: 32%; }
-        .sig-img { height: 16pt; max-width: 70pt; }
-        .sig-line { border-top: 0.7pt solid #111; margin: 1pt 5pt 0; }
-        .sig-label { font-size: 6.5pt; font-weight: bold; margin-top: 1pt; }
-        .qr { width: 28pt; height: 28pt; }
-        .qr-cap { font-size: 5.5pt; font-weight: bold; margin-top: 1pt; }
+        .sig-col-2 { left: 33%; }
+        .sig-col-3 { left: 66%; width: 34%; }
+        .sig-img { height: 14pt; max-width: 68pt; }
+        .sig-line { border-top: 0.7pt solid #111; margin: 1pt 4pt 0; }
+        .sig-label { font-size: 6pt; font-weight: bold; margin-top: 1pt; }
+        .qr { width: 26pt; height: 26pt; }
+        .qr-cap { font-size: 5pt; font-weight: bold; margin-top: 0.5pt; }
     </style>
 </head>
 <body>
@@ -178,7 +184,7 @@
                 </div>
             </div>
         </div>
-        <div class="band-bottom band-bottom-thin">&nbsp;</div>
+        <div class="band-bottom-thin">&nbsp;</div>
     </div>
 </body>
 </html>

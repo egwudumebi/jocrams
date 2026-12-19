@@ -48,10 +48,10 @@
             position: absolute;
             left: 110pt;
             right: 110pt;
-            top: 310pt;
+            top: 308pt;
             text-align: center;
             font-size: 11.5pt;
-            line-height: 1.55;
+            line-height: 1.4;
             color: #111;
         }
         .body .role {
@@ -66,7 +66,7 @@
             position: absolute;
             left: 110pt;
             right: 110pt;
-            top: 388pt;
+            top: 412pt;
             text-align: center;
             font-size: 12pt;
             font-weight: bold;

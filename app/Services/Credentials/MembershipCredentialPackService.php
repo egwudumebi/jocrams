@@ -21,7 +21,7 @@ class MembershipCredentialPackService
      */
     public function issuePack(Member $member, string $organization = 'sicama', bool $deliverEmail = true): array
     {
-        return DB::transaction(function () use ($member, $organization, $deliverEmail) {
+        $issued = DB::transaction(function () use ($member, $organization) {
             $member = $this->ensureAssociationIdentity($member->fresh(['user.profile', 'tier']), $organization);
 
             $this->revokeActiveCredentials($member, [
@@ -51,16 +51,18 @@ class MembershipCredentialPackService
             unset($metadata['awaiting_membership_payment']);
             $member->update(['metadata' => $metadata]);
 
-            if ($deliverEmail) {
-                app(MembershipCredentialPackDeliveryService::class)->send(
-                    $member->fresh(['user.profile', 'tier']),
-                    $issued,
-                    $organization,
-                );
-            }
-
             return $issued;
         });
+
+        if ($deliverEmail) {
+            app(MembershipCredentialPackDeliveryService::class)->send(
+                $member->fresh(['user.profile', 'tier']),
+                $issued,
+                $organization,
+            );
+        }
+
+        return $issued;
     }
 
     public function ensureAssociationIdentity(Member $member, string $organization = 'sicama'): Member

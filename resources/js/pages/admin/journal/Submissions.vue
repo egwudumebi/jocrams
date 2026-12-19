@@ -218,6 +218,7 @@ function titleCase(value) {
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                                 <p class="font-medium leading-snug text-slate-900">{{ titleCase(item.title) }}</p>
+                                <p v-if="item.manuscript_code" class="mt-1 font-mono text-xs text-slate-500">{{ item.manuscript_code }}</p>
                                 <p class="mt-1 text-sm text-slate-600">{{ item.author_name }}</p>
                                 <p v-if="item.author_email" class="text-xs text-slate-500">{{ item.author_email }}</p>
                             </div>
@@ -276,6 +277,7 @@ function titleCase(value) {
                             >
                                 <td class="max-w-xs px-4 py-4">
                                     <p class="font-medium leading-snug text-slate-900">{{ titleCase(item.title) }}</p>
+                                    <p v-if="item.manuscript_code" class="mt-1 font-mono text-xs text-slate-500">{{ item.manuscript_code }}</p>
                                     <p v-if="item.reviewer_name" class="mt-1 text-xs text-slate-500">
                                         Reviewer: {{ item.reviewer_name }}
                                     </p>

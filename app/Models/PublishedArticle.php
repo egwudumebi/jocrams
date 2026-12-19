@@ -64,9 +64,7 @@ class PublishedArticle extends Model
 
     public function scopePublished(Builder $query): Builder
     {
-        return $query->where('status', PublishedArticleStatus::Published)
-            ->whereNotNull('published_at')
-            ->where('published_at', '<=', now()->toDateString());
+        return $query->where('status', PublishedArticleStatus::Published);
     }
 
     public function authorNames(): string

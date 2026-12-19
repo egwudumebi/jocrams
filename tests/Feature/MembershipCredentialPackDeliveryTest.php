@@ -87,7 +87,7 @@ class MembershipCredentialPackDeliveryTest extends TestCase
             'raw' => [],
         ]);
 
-        Mail::assertQueued(MembershipCredentialPackMail::class, function (MembershipCredentialPackMail $mail) use ($user): bool {
+        Mail::assertSent(MembershipCredentialPackMail::class, function (MembershipCredentialPackMail $mail) use ($user): bool {
             return count($mail->attachments()) === 3
                 && $mail->member->user_id === $user->id;
         });

@@ -36,6 +36,8 @@ const visibility = ref('all');
 const productionFile = ref(null);
 const acknowledging = ref(false);
 const assigning = ref(false);
+const inviting = ref(false);
+const inviteEmail = ref('');
 const deciding = ref(false);
 const message = ref('');
 const error = ref('');
@@ -170,6 +172,37 @@ async function downloadDocument(variant = 'manuscript') {
     }
 }
 
+async function inviteByEmail() {
+    const email = inviteEmail.value.trim();
+    if (!email || inviting.value || !submission.value) {
+        return;
+    }
+
+    inviting.value = true;
+    error.value = '';
+    try {
+        const payload = {
+            email,
+            submission_id: submission.value.id,
+            priority: assignForm.value.priority,
+        };
+        if (assignForm.value.due_at) {
+            payload.due_at = assignForm.value.due_at;
+        }
+        const { data } = await getJournalClient().post('/admin/reviewers', payload);
+        message.value = data.message || `Invitation sent to ${email}.`;
+        if (data.temporary_password) {
+            message.value += ` Temporary password: ${data.temporary_password}`;
+        }
+        inviteEmail.value = '';
+        await load();
+    } catch (e) {
+        error.value = e.response?.data?.message || 'Unable to send invitation.';
+    } finally {
+        inviting.value = false;
+    }
+}
+
 async function assignReviewer() {
     error.value = '';
     assigning.value = true;
@@ -292,6 +325,9 @@ async function uploadProductionDocument() {
                                 Receipt acknowledged
                             </span>
                         </div>
+                        <p v-if="submission.manuscript_code" class="mt-3 font-mono text-sm font-semibold tracking-wide text-slate-700">
+                            Manuscript ID: {{ submission.manuscript_code }}
+                        </p>
                         <h1 class="mt-3 text-2xl font-semibold leading-snug tracking-tight text-slate-900 sm:text-3xl">
                             {{ titleCase(submission.title) }}
                         </h1>
@@ -431,8 +467,31 @@ async function uploadProductionDocument() {
                     <AdminPanel
                         v-if="canJournalAssign()"
                         title="1. Assign a peer reviewer"
-                        description="Moves this manuscript into peer review and emails the selected reviewer."
+                        description="Email the person who should review this manuscript. The message includes this manuscript ID."
                     >
+                        <label class="label" for="invite-reviewer-email">Reviewer email</label>
+                        <input
+                            id="invite-reviewer-email"
+                            v-model="inviteEmail"
+                            type="email"
+                            class="input !rounded-xl"
+                            placeholder="reviewer@university.edu"
+                            autocomplete="off"
+                        />
+                        <button
+                            type="button"
+                            class="btn-primary mt-3 inline-flex w-full items-center justify-center gap-2 !rounded-xl"
+                            :disabled="!inviteEmail.trim() || inviting"
+                            @click="inviteByEmail"
+                        >
+                            <EnvelopeOpenIcon class="size-4" />
+                            {{ inviting ? 'Sending…' : 'Email invitation' }}
+                        </button>
+                        <p class="mb-4 mt-2 text-xs leading-relaxed text-slate-500">
+                            Uses the urgency and due date below. The invitation is stored against
+                            {{ submission.manuscript_code || 'this manuscript' }}.
+                        </p>
+
                         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                             <p class="text-xs text-slate-500">{{ reviewers.length }} in reviewer pool</p>
                             <RouterLink

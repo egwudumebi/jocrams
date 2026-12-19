@@ -5,6 +5,7 @@ namespace App\Services\Journal;
 use App\Models\JournalSubmission;
 use App\Models\User;
 use App\Support\Auth\ProfileImageUrl;
+use App\Support\Journal\ManuscriptCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,7 +32,7 @@ class JournalSubmissionRepository
         ?float $submissionFeeAmount = null,
         ?float $publicationFeeAmount = null,
     ): void {
-        JournalSubmission::query()->create([
+        $submission = JournalSubmission::query()->create([
             'uuid' => $uuid,
             'author_id' => $authorId,
             'call_for_papers_id' => $callForPapersId,
@@ -51,6 +52,8 @@ class JournalSubmissionRepository
             'publication_fee_amount' => $publicationFeeAmount,
             'visibility' => $visibility,
         ]);
+
+        app(ManuscriptCode::class)->ensure($submission);
     }
 
     public function resolveSubmissionUuid(string $identifier): ?string
@@ -59,6 +62,11 @@ class JournalSubmissionRepository
             $uuid = DB::table('journal_submissions')->where('uuid', $identifier)->value('uuid');
 
             return $uuid !== null ? (string) $uuid : null;
+        }
+
+        $uuid = DB::table('journal_submissions')->where('manuscript_code', $identifier)->value('uuid');
+        if ($uuid !== null) {
+            return (string) $uuid;
         }
 
         $uuid = DB::table('journal_submissions')->where('slug', $identifier)->value('uuid');
@@ -362,6 +370,7 @@ class JournalSubmissionRepository
             ->select(
                 'journal_submissions.uuid',
                 'journal_submissions.slug',
+                'journal_submissions.manuscript_code',
                 'journal_submissions.title',
                 'journal_submissions.author_name',
                 'journal_submissions.author_email',
@@ -419,12 +428,21 @@ class JournalSubmissionRepository
             ->groupBy('reviewer_id')
             ->pluck('active_count', 'reviewer_id');
 
+        $manuscriptsByReviewer = DB::table('journal_reviewer_assignments as assignments')
+            ->join('journal_submissions as submissions', 'submissions.uuid', '=', 'assignments.submission_id')
+            ->whereIn('assignments.reviewer_id', $uuids)
+            ->whereIn('assignments.status', ['assigned', 'accepted'])
+            ->orderBy('submissions.manuscript_code')
+            ->get(['assignments.reviewer_id', 'submissions.manuscript_code'])
+            ->groupBy('reviewer_id')
+            ->map(fn ($rows) => $rows->pluck('manuscript_code')->filter()->unique()->values()->all());
+
         return User::query()
             ->whereIn('uuid', $uuids)
             ->with('roles:id,slug')
             ->orderBy('name')
             ->get(['id', 'uuid', 'name', 'email'])
-            ->map(function (User $user) use ($assignmentCounts): array {
+            ->map(function (User $user) use ($assignmentCounts, $manuscriptsByReviewer): array {
                 $hasReviewerRole = $user->roles->contains(fn ($role) => $role->slug === 'reviewer');
                 $activeAssignments = (int) ($assignmentCounts[$user->uuid] ?? 0);
 
@@ -435,6 +453,7 @@ class JournalSubmissionRepository
                     'has_reviewer_role' => $hasReviewerRole,
                     'can_remove' => $hasReviewerRole,
                     'active_assignments' => $activeAssignments,
+                    'manuscript_ids' => $manuscriptsByReviewer->get($user->uuid, []),
                 ];
             })
             ->all();
@@ -472,6 +491,7 @@ class JournalSubmissionRepository
         return [
             'id' => (string) $model->uuid,
             'slug' => $model->slug ? (string) $model->slug : null,
+            'manuscript_code' => isset($model->manuscript_code) && $model->manuscript_code ? (string) $model->manuscript_code : null,
             'author_id' => (string) $model->author_id,
             'author_user_name' => $model->author_user_name ? (string) $model->author_user_name : null,
             'author_user_email' => $model->author_user_email ? (string) $model->author_user_email : null,
@@ -511,6 +531,7 @@ class JournalSubmissionRepository
         return [
             'id' => (string) $model->uuid,
             'slug' => $model->slug,
+            'manuscript_code' => $model->manuscript_code ? (string) $model->manuscript_code : null,
             'author_id' => (string) $model->author_id,
             'title' => (string) $model->title,
             'author_name' => (string) $model->author_name,
@@ -539,6 +560,7 @@ class JournalSubmissionRepository
         return [
             'id' => (string) $item->uuid,
             'slug' => $item->slug ? (string) $item->slug : null,
+            'manuscript_code' => isset($item->manuscript_code) && $item->manuscript_code ? (string) $item->manuscript_code : null,
             'author_id' => (string) $item->author_id,
             'author_user_name' => $item->author_user_name ? (string) $item->author_user_name : null,
             'author_user_email' => $item->author_user_email ? (string) $item->author_user_email : null,

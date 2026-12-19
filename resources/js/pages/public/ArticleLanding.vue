@@ -9,7 +9,7 @@ import {
 } from '@heroicons/vue/24/outline';
 import { publicApi } from '../../api/client';
 import { useSiteBranding } from '../../composables/useSiteBranding';
-import { applySeo } from '../../utils/seo';
+import { applySeo, buildAcademicMetaTags, buildArticleJsonLd } from '../../utils/seo';
 import JournalTitle from '../../components/JournalTitle.vue';
 
 const route = useRoute();
@@ -46,12 +46,43 @@ watch(article, (value) => {
     }
 
     const siteName = branding.value?.site_name || 'JOCRAMS';
+    const journalName = branding.value?.journal_full_name || journalFullName.value;
+    const origin = window.location.origin;
+    const url = origin + value.landing_url;
+    const image = branding.value?.site_logo_url || `${origin}/images/sicama-logo.png`;
+    const description = value.abstract?.slice(0, 160) || value.title;
+    const authors = Array.isArray(value.authors)
+        ? value.authors.map((author) => (typeof author === 'string' ? author : author?.name)).filter(Boolean)
+        : (value.author_name ? [value.author_name] : []);
+
     applySeo({
-        title: `${value.title} | ${siteName}`,
-        description: value.abstract?.slice(0, 160) || value.title,
+        title: `${value.title} | ${journalName}`,
+        description,
         type: 'article',
         keywords: value.keywords || undefined,
-        url: window.location.origin + value.landing_url,
+        url,
+        image,
+        siteName,
+        academicMetaTags: buildAcademicMetaTags(value, {
+            origin,
+            journalTitle: value.journal_title || journalName,
+            publisher: value.publisher || siteName,
+            issn: value.issn || branding.value?.issn || window.__APP_SEO__?.issn,
+            siteName,
+        }),
+        jsonLd: buildArticleJsonLd({
+            title: value.title,
+            description,
+            url,
+            image,
+            datePublished: value.published_at || value.date_published,
+            dateModified: value.updated_at || value.published_at,
+            authors,
+            publisherName: journalName,
+            publisherLogo: image,
+            keywords: value.keywords || undefined,
+            scholarly: true,
+        }),
     });
 });
 

@@ -20,6 +20,7 @@ class PublishedArticlePresenter
             'title' => $article->title,
             'publisher' => $siteName,
             'journal_title' => $journalName,
+            'issn' => config('jocrams.issn') ?: config('sicama.journal.issn'),
             'authors' => $article->authors ?? [],
             'author_names' => $article->authorNames(),
             'abstract' => $article->abstract,

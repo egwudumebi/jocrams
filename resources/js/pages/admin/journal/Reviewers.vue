@@ -21,13 +21,15 @@ import { notifyError, notifySuccess } from '../../../utils/swal';
 const { getJournalClient, fetchAdminProfile } = useAuth();
 
 const reviewers = ref([]);
+const manuscripts = ref([]);
 const loading = ref(true);
 const saving = ref(false);
 const removingId = ref('');
-const form = ref({ name: '', email: '' });
+const form = ref({ name: '', email: '', submission_id: '' });
 const error = ref('');
 const tempPassword = ref('');
 const lastAddedName = ref('');
+const lastManuscriptId = ref('');
 const search = ref('');
 const copiedKey = ref('');
 
@@ -43,11 +45,11 @@ const filtered = computed(() => {
     });
 });
 
-const canSubmit = computed(() => Boolean(form.value.name.trim() && form.value.email.trim()) && !saving.value);
+const canSubmit = computed(() => Boolean(form.value.email.trim() && form.value.submission_id) && !saving.value);
 
 onMounted(async () => {
     await fetchAdminProfile();
-    await loadReviewers();
+    await Promise.all([loadReviewers(), loadManuscripts()]);
 });
 
 async function loadReviewers() {
@@ -64,6 +66,15 @@ async function loadReviewers() {
     }
 }
 
+async function loadManuscripts() {
+    try {
+        const { data } = await getJournalClient().get('/submissions/review', { params: { per_page: 100 } });
+        manuscripts.value = data.data || [];
+    } catch (e) {
+        error.value = extractApiError(e, 'Unable to load manuscripts.');
+    }
+}
+
 async function createReviewer() {
     if (!canSubmit.value) {
         return;
@@ -72,20 +83,26 @@ async function createReviewer() {
     saving.value = true;
     error.value = '';
     tempPassword.value = '';
-    lastAddedName.value = form.value.name.trim();
+    lastAddedName.value = form.value.name.trim() || form.value.email.trim();
+    lastManuscriptId.value = '';
 
     try {
-        const { data } = await getJournalClient().post('/admin/reviewers', {
-            name: form.value.name.trim(),
+        const payload = {
             email: form.value.email.trim(),
-        });
+            submission_id: form.value.submission_id,
+        };
+        if (form.value.name.trim()) {
+            payload.name = form.value.name.trim();
+        }
+        const { data } = await getJournalClient().post('/admin/reviewers', payload);
         tempPassword.value = data.temporary_password || '';
-        form.value = { name: '', email: '' };
-        notifySuccess('Reviewer ready', data.message || 'They can now be assigned to manuscripts.');
+        lastManuscriptId.value = data.manuscript_id || '';
+        form.value = { name: '', email: '', submission_id: '' };
+        notifySuccess('Invitation sent', data.message || 'The reviewer was emailed this manuscript ID.');
         await loadReviewers();
     } catch (e) {
-        error.value = extractApiError(e, 'Unable to add reviewer.');
-        notifyError('Could not add reviewer', error.value);
+        error.value = extractApiError(e, 'Unable to send invitation.');
+        notifyError('Could not send invitation', error.value);
     } finally {
         saving.value = false;
     }
@@ -216,8 +233,8 @@ async function removeReviewer(reviewer) {
                         <li class="flex gap-3">
                             <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white">1</span>
                             <div>
-                                <p class="font-medium text-slate-900">Add by name and email</p>
-                                <p class="mt-0.5 text-sm text-slate-600">Existing accounts get the reviewer role; new emails get a temporary password.</p>
+                                <p class="font-medium text-slate-900">Enter the reviewer's email</p>
+                                <p class="mt-0.5 text-sm text-slate-600">We invite the account that owns that address and email them the manuscript ID. A name is only needed for a brand-new address.</p>
                             </div>
                         </li>
                         <li class="flex gap-3">
@@ -251,7 +268,7 @@ async function removeReviewer(reviewer) {
                         </p>
                     </div>
                     <div class="rounded-xl border border-dashed border-slate-300/90 bg-white/70 px-4 py-3 text-sm text-slate-600">
-                        Tip: after adding someone new, share their temporary password securely and ask them to change it on first login.
+                        Each invitation email includes the manuscript ID, and that ID stays on the invitation record.
                     </div>
                 </div>
             </div>
@@ -271,8 +288,11 @@ async function removeReviewer(reviewer) {
                     <p class="mt-1 font-mono text-lg font-semibold tracking-wide text-amber-900">
                         {{ tempPassword }}
                     </p>
+                    <p v-if="lastManuscriptId" class="mt-1 text-sm font-medium text-amber-900">
+                        Manuscript ID: {{ lastManuscriptId }}
+                    </p>
                     <p class="mt-1 text-sm text-amber-800/90">
-                        Copy this now — it will not be shown again after you leave this page.
+                        This password was also emailed. Copy it now if you want a second copy — it will not be shown again after you leave this page.
                     </p>
                 </div>
                 <button
@@ -287,18 +307,8 @@ async function removeReviewer(reviewer) {
         </div>
 
         <div class="grid gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-            <AdminPanel title="Invite reviewer" description="One person at a time. They receive access to the reviewer queue after login.">
+            <AdminPanel title="Invite reviewer" description="Enter the email of the person who should review. We email that account and record the manuscript ID.">
                 <form class="space-y-4" @submit.prevent="createReviewer">
-                    <div>
-                        <label class="label" for="reviewer-name">Full name</label>
-                        <input
-                            id="reviewer-name"
-                            v-model="form.name"
-                            class="input !rounded-xl"
-                            placeholder="Dr. Ada Okoro"
-                            autocomplete="name"
-                        />
-                    </div>
                     <div>
                         <label class="label" for="reviewer-email">Work email</label>
                         <div class="relative">
@@ -307,11 +317,37 @@ async function removeReviewer(reviewer) {
                                 id="reviewer-email"
                                 v-model="form.email"
                                 type="email"
+                                required
                                 class="input !rounded-xl pl-9"
                                 placeholder="ada.okoro@university.edu"
                                 autocomplete="email"
                             />
                         </div>
+                    </div>
+                    <div>
+                        <label class="label" for="reviewer-manuscript">Manuscript</label>
+                        <select id="reviewer-manuscript" v-model="form.submission_id" class="input !rounded-xl" required>
+                            <option value="">Choose the manuscript</option>
+                            <option v-for="item in manuscripts" :key="item.id" :value="item.id">
+                                {{ item.manuscript_code || 'Pending ID' }} — {{ item.title }}
+                            </option>
+                        </select>
+                        <p v-if="!manuscripts.length" class="mt-1 text-xs text-amber-700">
+                            No manuscripts are available to attach yet.
+                        </p>
+                    </div>
+                    <div>
+                        <label class="label" for="reviewer-name">
+                            Full name
+                            <span class="font-normal text-slate-400">(only if this email is new)</span>
+                        </label>
+                        <input
+                            id="reviewer-name"
+                            v-model="form.name"
+                            class="input !rounded-xl"
+                            placeholder="Dr. Ada Okoro"
+                            autocomplete="name"
+                        />
                     </div>
                     <button
                         class="btn-primary inline-flex w-full items-center justify-center gap-2 !rounded-xl"
@@ -319,7 +355,7 @@ async function removeReviewer(reviewer) {
                         :disabled="!canSubmit"
                     >
                         <UserPlusIcon class="size-4" />
-                        {{ saving ? 'Adding…' : 'Add to reviewer pool' }}
+                        {{ saving ? 'Sending…' : 'Email invitation' }}
                     </button>
                 </form>
             </AdminPanel>
@@ -396,6 +432,9 @@ async function removeReviewer(reviewer) {
                                         </span>
                                     </div>
                                     <p class="mt-1 truncate text-sm text-slate-600">{{ reviewer.email }}</p>
+                                    <p v-if="reviewer.manuscript_ids?.length" class="mt-1 text-xs font-medium text-slate-600">
+                                        Manuscript {{ reviewer.manuscript_ids.join(', ') }}
+                                    </p>
                                     <p v-if="reviewer.active_assignments > 0" class="mt-1 text-xs font-medium text-amber-700">
                                         {{ reviewer.active_assignments }} active assignment{{ reviewer.active_assignments === 1 ? '' : 's' }}
                                     </p>

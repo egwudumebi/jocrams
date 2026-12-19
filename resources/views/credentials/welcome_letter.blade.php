@@ -146,7 +146,7 @@
 
     <p>
         In striving to fulfill our mandate, an academic journal known as the Journal of Communication
-        Research and Media Studies, with ISSN 3156-2779, has been registered. We continue to strengthen
+        Research and Media Studies has been registered. We continue to strengthen
         the journal’s online publications and a reputable editorial board.
     </p>
     <p>

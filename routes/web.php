@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\PublishedArticlePdfController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SwaggerDocumentationController;
+use App\Http\Middleware\SetCrawlHeaders;
 use Illuminate\Support\Facades\Route;
 
 if (config('openapi.enabled')) {
@@ -12,8 +14,12 @@ if (config('openapi.enabled')) {
         ->name('docs.openapi');
 }
 
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+
 Route::get('/articles/{slug}/pdf', PublishedArticlePdfController::class)
     ->where('slug', '[A-Za-z0-9\-]+')
     ->name('articles.pdf');
 
-Route::view('/{any?}', 'app')->where('any', '.*');
+Route::view('/{any?}', 'app')
+    ->where('any', '.*')
+    ->middleware(SetCrawlHeaders::class);

@@ -336,9 +336,11 @@ export function applyDynamicJournalArticleSeo(route, branding, article) {
             description,
             url,
             image: absoluteUrl(d.image, d.origin),
-            datePublished: article.date_submitted || article.date_reviewed,
+            datePublished: article.published_at || article.date_submitted || article.date_reviewed,
             authorName: article.author_name,
             publisherName: d.journalName,
+            publisherLogo: absoluteUrl(d.image, d.origin),
+            scholarly: true,
         }),
     });
 }

@@ -12,7 +12,7 @@ class NotificationLog extends Model
 {
     protected $fillable = [
         'notification_template_id', 'notifiable_type', 'notifiable_id',
-        'channel', 'event', 'recipient', 'subject', 'body', 'status', 'sent_at', 'read_at', 'error',
+        'channel', 'event', 'manuscript_id', 'recipient', 'subject', 'body', 'status', 'sent_at', 'read_at', 'error',
     ];
 
     protected function casts(): array

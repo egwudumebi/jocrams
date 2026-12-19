@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             $table->uuid('uuid')->nullable()->after('id');
-            $table->string('phone', 20)->nullable()->after('email');
+            $table->string('phone', 100)->nullable()->after('email');
             $table->string('status', 20)->default('active')->after('password');
             $table->timestamp('last_login_at')->nullable()->after('remember_token');
             $table->softDeletes();

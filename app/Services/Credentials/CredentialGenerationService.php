@@ -19,17 +19,17 @@ class CredentialGenerationService
 {
     public function issueMembershipCard(Member $member): DigitalCredential
     {
-        $templateKey = $member->membershipCardTemplateKey();
-        $title = $member->isSicamaMember() ? 'SICAMA Membership Card' : 'Membership Card';
+        $templateKey = $this->resolveMembershipCardTemplate($member);
+        $title = $member->isSicamaMember()
+            ? 'SICAMA Membership Card'
+            : ($member->isSecMember() ? 'SEC Membership Card' : 'Membership Card');
 
         return $this->issue($member, CredentialType::MembershipCard, $title, $templateKey);
     }
 
     public function issueCertificate(Member $member, string $title, ?string $templateKey = null): DigitalCredential
     {
-        $templateKey ??= $member->isSicamaMember()
-            ? 'sicama_certificate'
-            : 'certificate';
+        $templateKey = $this->resolveCertificateTemplate($member, $templateKey);
 
         return $this->issue($member, CredentialType::Certificate, $title, $templateKey);
     }
@@ -38,9 +38,35 @@ class CredentialGenerationService
     {
         $title = $member->isSicamaMember()
             ? 'SICAMA Official Welcome Letter'
-            : 'Official Welcome Letter';
+            : ($member->isSecMember() ? 'SEC Official Welcome Letter' : 'Official Welcome Letter');
 
         return $this->issue($member, CredentialType::WelcomeLetter, $title, $templateKey);
+    }
+
+    private function resolveMembershipCardTemplate(Member $member): string
+    {
+        if ($member->isSicamaMember()) {
+            return 'sicama_membership_card';
+        }
+
+        if ($member->isSecMember()) {
+            return 'sec_membership_card';
+        }
+
+        return $member->membershipCardTemplateKey();
+    }
+
+    private function resolveCertificateTemplate(Member $member, ?string $templateKey): string
+    {
+        if ($member->isSicamaMember()) {
+            return 'sicama_certificate';
+        }
+
+        if ($member->isSecMember()) {
+            return 'sec_certificate';
+        }
+
+        return $templateKey ?: 'certificate';
     }
 
     public function issue(Member $member, CredentialType $type, string $title, string $templateKey): DigitalCredential
@@ -102,12 +128,13 @@ class CredentialGenerationService
     {
         $credential->loadMissing(['member.user.profile', 'member.tier']);
         $member = $credential->member;
+        $templateKey = $this->resolveTemplateKeyForCredential($credential);
         $publicVerifyUrl = url("/verify/{$credential->verification_token}");
 
         [$qrImage, $qrMime] = $this->qrCodeDataUri($publicVerifyUrl);
 
         return $this->makePdf(
-            templateKey: $credential->template_key,
+            templateKey: $templateKey,
             viewData: $this->viewData(
                 member: $member,
                 title: $credential->title,
@@ -121,6 +148,20 @@ class CredentialGenerationService
         );
     }
 
+    private function resolveTemplateKeyForCredential(DigitalCredential $credential): string
+    {
+        $member = $credential->member;
+        $type = $credential->type instanceof CredentialType
+            ? $credential->type
+            : CredentialType::from((string) $credential->type);
+
+        return match ($type) {
+            CredentialType::MembershipCard => $this->resolveMembershipCardTemplate($member),
+            CredentialType::Certificate => $this->resolveCertificateTemplate($member, $credential->template_key),
+            default => (string) $credential->template_key,
+        };
+    }
+
     public function downloadResponse(DigitalCredential $credential): \Illuminate\Http\Response
     {
         $filename = Str::slug($credential->title).'.pdf';
@@ -131,7 +172,12 @@ class CredentialGenerationService
     public function refreshStoredFile(DigitalCredential $credential): DigitalCredential
     {
         $credential->loadMissing(['member.user.profile', 'member.tier', 'file']);
+        $templateKey = $this->resolveTemplateKeyForCredential($credential);
         $pdfOutput = $this->renderPdf($credential)->output();
+
+        if ($credential->template_key !== $templateKey) {
+            $credential->update(['template_key' => $templateKey]);
+        }
 
         $media = $credential->file;
 
@@ -142,7 +188,7 @@ class CredentialGenerationService
             return $credential->fresh(['file', 'member.tier']);
         }
 
-        return $credential;
+        return $credential->fresh(['file', 'member.tier']);
     }
 
     public function verify(string $token, ?string $ip = null, ?string $userAgent = null): array
@@ -223,13 +269,14 @@ class CredentialGenerationService
     {
         $pdf = Pdf::loadView('credentials.'.$templateKey, $viewData);
 
-        if ($templateKey === 'sicama_membership_card') {
-            // Match the physical SICAMA card PDF page size (pts).
-            $pdf->setPaper([0.0, 0.0, 242.64, 152.52], 'portrait');
+        if (in_array($templateKey, ['sicama_membership_card', 'sec_membership_card'], true)) {
+            // Match the physical association card PDF page size (pts).
+            // Slightly taller than the physical card to avoid DomPDF bottom-edge clipping.
+            $pdf->setPaper([0.0, 0.0, 242.64, 155.0], 'portrait');
         }
 
-        if ($templateKey === 'sicama_certificate') {
-            // Official SICAMA certificate is landscape letter-like (864×612 pt).
+        if (in_array($templateKey, ['sicama_certificate', 'sec_certificate'], true)) {
+            // Official association certificate is landscape letter-like (864×612 pt).
             $pdf->setPaper([0.0, 0.0, 864.0, 612.0], 'landscape');
         }
 

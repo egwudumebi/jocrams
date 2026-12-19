@@ -101,6 +101,7 @@ class BackfillMembershipCredentialPacksCommand extends Command
             }
 
             if ($force || ! $this->hasCompletePack($member->fresh('credentials'))) {
+                // Quiet reissue — avoid mass email when correcting templates/packs.
                 $packs->issuePack($member->fresh(['user.profile', 'tier']), $organization, deliverEmail: false);
                 $issued++;
             }

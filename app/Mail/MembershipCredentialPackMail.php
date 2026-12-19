@@ -6,7 +6,6 @@ use App\Models\DigitalCredential;
 use App\Models\Member;
 use App\Support\Settings\SiteBranding;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
@@ -14,7 +13,7 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Str;
 
-class MembershipCredentialPackMail extends Mailable implements ShouldQueue
+class MembershipCredentialPackMail extends Mailable
 {
     use Queueable, SerializesModels;
 

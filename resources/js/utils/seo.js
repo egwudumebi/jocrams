@@ -17,6 +17,9 @@ let canonicalLink = null;
 /** @type {HTMLScriptElement | null} */
 let jsonLdScript = null;
 
+/** @type {HTMLMetaElement[]} */
+let academicMetaElements = [];
+
 function absoluteUrl(value, origin) {
     if (!value) {
         return null;
@@ -139,6 +142,100 @@ export function applySeo(options) {
 
     setLink('canonical', url);
     setJsonLd(options.jsonLd ?? null);
+    setAcademicMetaTags(options.academicMetaTags || []);
+}
+
+/**
+ * Replace Google Scholar / Dublin Core tags used for article indexing.
+ * @param {Array<{name: string, content: string}>} tags
+ */
+export function setAcademicMetaTags(tags) {
+    academicMetaElements.forEach((element) => element.remove());
+    academicMetaElements = [];
+    document.head.querySelectorAll('meta[data-academic-meta="1"]').forEach((element) => element.remove());
+
+    if (!Array.isArray(tags) || tags.length === 0) {
+        return;
+    }
+
+    tags.forEach((tag) => {
+        if (!tag?.name || tag.content === null || tag.content === undefined || tag.content === '') {
+            return;
+        }
+
+        const element = document.createElement('meta');
+        element.setAttribute('name', tag.name);
+        element.setAttribute('content', String(tag.content));
+        element.setAttribute('data-academic-meta', '1');
+        document.head.appendChild(element);
+        academicMetaElements.push(element);
+    });
+}
+
+/**
+ * Build Highwire citation_* + Dublin Core tags from a published article payload.
+ * @param {object} article
+ * @param {object} [options]
+ */
+export function buildAcademicMetaTags(article, options = {}) {
+    const origin = options.origin || window.location.origin;
+    const journalTitle = options.journalTitle || article.journal_title || options.siteName || '';
+    const publisher = options.publisher || article.publisher || options.siteName || '';
+    const issn = options.issn || article.issn || '';
+    const landingUrl = absoluteUrl(article.landing_url || window.location.pathname, origin);
+    const pdfUrl = absoluteUrl(article.pdf_url, origin);
+    const authors = Array.isArray(article.authors)
+        ? article.authors.map((author) => (typeof author === 'string' ? author : author?.name)).filter(Boolean)
+        : (article.author_name ? [article.author_name] : []);
+    const published = (article.published_at || article.date_published || '').toString();
+    const citationDate = published ? published.replace(/-/g, '/') : '';
+    const abstract = (article.abstract || article.title || '').toString().slice(0, 300);
+
+    /** @type {Array<{name: string, content: string}>} */
+    const tags = [];
+    const push = (name, content) => {
+        if (content !== null && content !== undefined && String(content).trim() !== '') {
+            tags.push({ name, content: String(content).trim() });
+        }
+    };
+
+    push('citation_title', article.title);
+    push('citation_journal_title', journalTitle);
+    push('citation_publisher', publisher);
+    push('citation_issn', issn);
+    push('citation_language', 'en');
+    push('citation_abstract_html_url', landingUrl);
+    push('citation_fulltext_html_url', landingUrl);
+    push('citation_pdf_url', pdfUrl);
+    push('citation_doi', article.doi);
+    push('citation_volume', article.volume_number);
+    push('citation_issue', article.issue_number);
+    push('citation_firstpage', article.page_start);
+    push('citation_lastpage', article.page_end);
+    push('citation_publication_date', citationDate);
+    push('citation_online_date', citationDate);
+    authors.forEach((name) => push('citation_author', name));
+
+    push('DC.Format', 'text/html');
+    push('DC.Language', 'en');
+    push('DC.Title', article.title);
+    push('DC.Type', 'Text.Serial.Journal');
+    push('DC.Description', abstract);
+    push('DC.Publisher', publisher);
+    push('DC.Identifier', landingUrl);
+    push('DC.Identifier.URI', landingUrl);
+    push('DC.Identifier.DOI', article.doi);
+    push('DC.Date.issued', published);
+    push('DC.Date.created', published);
+    push('DC.Rights', article.copyright || article.license);
+    push('DC.Subject', article.keywords);
+    push('DC.Source', [journalTitle, issn, article.volume_number != null ? `Vol ${article.volume_number}` : null, article.issue_number != null ? `No ${article.issue_number}` : null].filter(Boolean).join('; '));
+    authors.forEach((name) => {
+        push('DC.Creator.PersonalName', name);
+        push('DC.Creator', name);
+    });
+
+    return tags;
 }
 
 function buildLogoImageObject(logoUrl, siteName) {
@@ -177,21 +274,49 @@ export function buildOrganizationJsonLd(branding, origin) {
     };
 }
 
-export function buildArticleJsonLd({ title, description, url, image, datePublished, authorName, publisherName }) {
+export function buildArticleJsonLd({
+    title,
+    description,
+    url,
+    image,
+    datePublished,
+    dateModified,
+    authorName,
+    authors,
+    publisherName,
+    publisherLogo,
+    keywords,
+    scholarly = false,
+}) {
+    const authorList = Array.isArray(authors) && authors.length
+        ? authors.map((name) => ({ '@type': 'Person', name }))
+        : (authorName ? [{ '@type': 'Person', name: authorName }] : undefined);
+
+    const logoUrl = publisherLogo || image;
+
     return {
         '@context': 'https://schema.org',
-        '@type': 'Article',
+        '@type': scholarly ? 'ScholarlyArticle' : 'Article',
         headline: title,
         description,
         url,
+        mainEntityOfPage: url,
         image,
         datePublished,
-        author: authorName ? { '@type': 'Person', name: authorName } : undefined,
+        dateModified: dateModified || datePublished,
+        keywords: keywords || undefined,
+        author: authorList,
         publisher: publisherName
             ? {
                 '@type': 'Organization',
                 name: publisherName,
-                logo: image ? buildLogoImageObject(image, publisherName) : undefined,
+                logo: logoUrl ? buildLogoImageObject(logoUrl, publisherName) : undefined,
+            }
+            : undefined,
+        isPartOf: publisherName
+            ? {
+                '@type': 'Periodical',
+                name: publisherName,
             }
             : undefined,
     };

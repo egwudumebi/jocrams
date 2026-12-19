@@ -1,7 +1,8 @@
 <?php
 
 return [
-    'issn' => '3156-2779',
+    'issn' => null,
+    'manuscript_prefix' => 'JOC',
     'motto' => 'Advancing Communication and Media Scholarship for the Good of Society',
     'email' => 'jocrams2026@gmail.com',
     'website' => 'https://jocrams.com',
@@ -70,7 +71,7 @@ The journal is committed to publishing sound scholarship that develops theoretic
 
 At the centre of this commitment is a clear purpose: Advancing Communication and Media Scholarship for the Good of Society.',
 
-    'about' => 'The Journal of Communication Research and Media Studies (ISSN: 3156-2779) is published by the Scholars in Communication and Media Advancement Initiative (SICAMA Initiative), a professional association whose membership includes scholars and professionals from more than 100 institutions across Africa, Europe and America in communication and media studies.
+    'about' => 'The Journal of Communication Research and Media Studies is published by the Scholars in Communication and Media Advancement Initiative (SICAMA Initiative), a professional association whose membership includes scholars and professionals from more than 100 institutions across Africa, Europe and America in communication and media studies.
 
 JOCRAMS provides a scholarly home for researchers, academics, educators, media professionals, communication practitioners and emerging scholars.
 

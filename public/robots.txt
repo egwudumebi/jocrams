@@ -1,2 +1,9 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /admin/
+Disallow: /member/
+Disallow: /api/
+Disallow: /payments/return
+Disallow: /docs
+
+Sitemap: https://jocrams.com/sitemap.xml

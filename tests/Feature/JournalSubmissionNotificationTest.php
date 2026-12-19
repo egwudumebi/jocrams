@@ -138,6 +138,83 @@ class JournalSubmissionNotificationTest extends TestCase
         ]);
     }
 
+    public function test_invite_by_email_sends_manuscript_id_and_tracks_it(): void
+    {
+        Mail::fake();
+
+        $author = $this->createMemberUser('author-invite@example.com');
+        $admin = User::query()->where('email', 'admin@jocrams.test')->firstOrFail();
+        $submissionUuid = (string) Str::uuid();
+        $this->insertJournalSubmission($submissionUuid, (string) $author->uuid, 'author-invite@example.com');
+
+        Sanctum::actingAs($admin);
+
+        $response = $this->postJson('/api/v1/journal/admin/reviewers', [
+            'email' => 'new.reviewer@example.com',
+            'submission_id' => $submissionUuid,
+        ])->assertCreated();
+
+        $manuscriptId = (string) $response->json('manuscript_id');
+        $password = (string) $response->json('temporary_password');
+        $this->assertMatchesRegularExpression('/^JOC-\d{4}-\d{4}$/', $manuscriptId);
+        $this->assertNotSame('', $password);
+
+        $reviewer = User::query()->where('email', 'new.reviewer@example.com')->firstOrFail();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($password, $reviewer->password));
+        $this->assertTrue($reviewer->hasRole('reviewer'));
+
+        $this->assertDatabaseHas('journal_submissions', [
+            'uuid' => $submissionUuid,
+            'manuscript_code' => $manuscriptId,
+            'reviewer_id' => $reviewer->uuid,
+        ]);
+
+        $this->assertDatabaseHas('journal_reviewer_assignments', [
+            'submission_id' => $submissionUuid,
+            'reviewer_id' => $reviewer->uuid,
+            'status' => 'assigned',
+        ]);
+
+        $this->assertDatabaseHas('notification_logs', [
+            'recipient' => 'new.reviewer@example.com',
+            'event' => 'journal.reviewer.assignment',
+            'manuscript_id' => $manuscriptId,
+            'channel' => 'email',
+        ]);
+
+        Mail::assertSent(JournalNotificationMail::class, function (JournalNotificationMail $mail) use ($manuscriptId): bool {
+            return $mail->hasTo('new.reviewer@example.com')
+                && str_contains($mail->bodyText, 'Manuscript ID: '.$manuscriptId);
+        });
+    }
+
+    public function test_invite_existing_reviewer_still_emails_manuscript_id(): void
+    {
+        Mail::fake();
+
+        $author = $this->createMemberUser('author-known@example.com');
+        $reviewer = $this->createReviewerUser('known.reviewer@example.com');
+        $admin = User::query()->where('email', 'admin@jocrams.test')->firstOrFail();
+        $submissionUuid = (string) Str::uuid();
+        $this->insertJournalSubmission($submissionUuid, (string) $author->uuid, 'author-known@example.com');
+
+        Sanctum::actingAs($admin);
+
+        $response = $this->postJson('/api/v1/journal/admin/reviewers', [
+            'email' => 'known.reviewer@example.com',
+            'submission_id' => $submissionUuid,
+        ])->assertOk();
+
+        $manuscriptId = (string) $response->json('manuscript_id');
+        $this->assertNull($response->json('temporary_password'));
+
+        Mail::assertSent(JournalNotificationMail::class, function (JournalNotificationMail $mail) use ($manuscriptId): bool {
+            return $mail->hasTo('known.reviewer@example.com')
+                && str_contains($mail->bodyText, 'Manuscript ID: '.$manuscriptId)
+                && ! str_contains($mail->bodyText, 'Temporary password');
+        });
+    }
+
     private function createMemberUser(string $email): User
     {
         $user = User::factory()->create(['email' => $email]);

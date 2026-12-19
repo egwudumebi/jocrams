@@ -2,24 +2,26 @@
 
 namespace App\Http\Controllers\Api\V1\Journal;
 
-use App\Http\Controllers\Controller;
-use App\Mail\ReviewerInvitationMail;
 use App\Enums\UserStatus;
+use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Journal\JournalSubmissionService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class CreateReviewerController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, JournalSubmissionService $submissions): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email:rfc,dns', 'max:255'],
+            'email' => ['required', 'email:rfc', 'max:255'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'submission_id' => ['required', 'string', 'max:255'],
+            'priority' => ['nullable', 'string', 'in:low,normal,high'],
+            'due_at' => ['nullable', 'date'],
         ]);
 
         $reviewerRole = Role::query()->where('slug', 'reviewer')->first();
@@ -27,54 +29,58 @@ class CreateReviewerController extends Controller
             return response()->json(['message' => 'Reviewer role not found'], 422);
         }
 
-        $emailLower = strtolower($data['email']);
-        $existing = User::query()->whereRaw('LOWER(email) = ?', [$emailLower])->first();
+        $email = strtolower(trim($data['email']));
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        $temporaryPassword = null;
+        $created = false;
 
-        if ($existing) {
-            $alreadyReviewer = $existing->hasRole('reviewer');
-
-            if ($alreadyReviewer) {
-                return response()->json([
-                    'message' => 'This user already has the reviewer role.',
-                    'reviewer_id' => (string) $existing->uuid,
-                ]);
-            }
-
-            $existing->assignRole($reviewerRole);
-
-            Mail::to($existing->email)->send(new ReviewerInvitationMail(
-                recipientName: $existing->name,
-                recipientEmail: $existing->email,
-            ));
-
-            return response()->json([
-                'message' => 'Reviewer role assigned to existing user. Invitation email sent.',
-                'reviewer_id' => (string) $existing->uuid,
+        if ($user === null) {
+            $temporaryPassword = 'TempPass#'.random_int(10000, 99999);
+            $name = trim((string) ($data['name'] ?? ''));
+            $user = User::query()->create([
+                'name' => $name !== '' ? $name : $this->nameFromEmail($email),
+                'email' => $email,
+                'password' => $temporaryPassword,
+                'status' => UserStatus::Active,
+                'has_changed_password' => false,
             ]);
+            $created = true;
         }
 
-        $tempPassword = 'TempPass#'.random_int(10000, 99999);
+        if (! $user->hasRole('reviewer')) {
+            $user->assignRole($reviewerRole);
+            $user = $user->fresh();
+        }
 
-        $user = User::query()->create([
-            'uuid' => (string) Str::uuid(),
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => Hash::make($tempPassword),
-            'status' => UserStatus::Active,
-        ]);
-
-        $user->assignRole($reviewerRole);
-
-        Mail::to($user->email)->send(new ReviewerInvitationMail(
-            recipientName: $user->name,
-            recipientEmail: $user->email,
-            temporaryPassword: $tempPassword,
-        ));
+        try {
+            $manuscriptId = $submissions->assignReviewer(
+                assignedBy: $request->user(),
+                submissionIdentifier: $data['submission_id'],
+                reviewerUuid: (string) $user->uuid,
+                priority: $data['priority'] ?? 'normal',
+                dueAt: isset($data['due_at']) ? (string) $data['due_at'] : null,
+                temporaryPassword: $temporaryPassword,
+            );
+        } catch (AuthorizationException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
-            'message' => 'Reviewer created. Invitation email sent.',
+            'message' => "Invitation emailed to {$user->email} for manuscript {$manuscriptId}.",
             'reviewer_id' => (string) $user->uuid,
-            'temporary_password' => $tempPassword,
-        ], 201);
+            'manuscript_id' => $manuscriptId,
+            'temporary_password' => $temporaryPassword,
+        ], $created ? 201 : 200);
+    }
+
+    private function nameFromEmail(string $email): string
+    {
+        $local = strstr($email, '@', true) ?: '';
+        $local = str_replace(['.', '_', '-', '+'], ' ', $local);
+        $name = trim((string) preg_replace('/\s+/', ' ', $local));
+
+        return $name !== '' ? ucwords($name) : 'Reviewer';
     }
 }

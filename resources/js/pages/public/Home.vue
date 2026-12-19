@@ -174,7 +174,6 @@ onMounted(async () => {
                     <div class="mt-12 flex flex-wrap gap-3">
                         <div
                             v-for="item in [
-                                { label: 'ISSN 3156-2779', icon: BookOpenIcon },
                                 { label: 'Peer-reviewed journal', icon: ShieldCheckIcon },
                                 { label: 'Published by SICAMA', icon: UsersIcon },
                             ]"
@@ -266,7 +265,7 @@ onMounted(async () => {
                     <SectionHeading
                         eyebrow="The journal"
                         title="Research focus & publishing"
-                        description="ISSN 3156-2779 · Peer-reviewed scholarship published by SICAMA"
+                        description="Peer-reviewed scholarship published by SICAMA"
                         link-to="/journal"
                         link-label="Open journal hub"
                     />

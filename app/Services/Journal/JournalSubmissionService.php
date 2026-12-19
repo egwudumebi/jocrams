@@ -7,6 +7,7 @@ use App\Models\JournalCallForPapers;
 use App\Models\JournalSubmission;
 use App\Models\User;
 use App\Services\Admin\ActivityLogService;
+use App\Support\Journal\ManuscriptCode;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -224,9 +225,11 @@ class JournalSubmissionService
         string $reviewerUuid,
         string $priority,
         ?string $dueAt,
-    ): void {
+        ?string $temporaryPassword = null,
+    ): string {
         $submission = $this->access->resolveSubmission($submissionIdentifier);
         $this->access->assertCanAssign($assignedBy, $submission);
+        $manuscriptId = app(ManuscriptCode::class)->ensure($submission);
 
         $reviewer = User::query()->where('uuid', $reviewerUuid)->first();
 
@@ -263,6 +266,7 @@ class JournalSubmissionService
                 'priority' => $priority,
                 'due_at' => $dueAt,
                 'assignment_id' => $assignmentId,
+                'manuscript_id' => $manuscriptId,
             ],
             occurredAt: now()->toDateTimeString(),
         );
@@ -270,9 +274,12 @@ class JournalSubmissionService
         $this->activityLog->log($assignedBy, 'journal.reviewer.assigned', properties: [
             'submission_id' => $submission->uuid,
             'reviewer_id' => $reviewerUuid,
+            'manuscript_id' => $manuscriptId,
         ]);
 
-        $this->notifier->notifyReviewerAssigned($submission->uuid, $reviewerUuid, $dueAt);
+        $this->notifier->notifyReviewerAssigned($submission->uuid, $reviewerUuid, $dueAt, $temporaryPassword, $manuscriptId);
+
+        return $manuscriptId;
     }
 
     public function respondToAssignment(

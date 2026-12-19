@@ -126,4 +126,44 @@ class PublishedArticlesTest extends TestCase
         $this->deleteJson("/api/v1/admin/published-articles/{$article->uuid}")
             ->assertStatus(422);
     }
+
+    public function test_published_article_with_upcoming_publication_date_is_publicly_accessible(): void
+    {
+        Sanctum::actingAs(User::query()->where('email', 'admin@jocrams.test')->firstOrFail());
+
+        $pdf = UploadedFile::fake()->create('upcoming.pdf', 200, 'application/pdf');
+        $futureDate = now()->addDays(5)->toDateString();
+
+        $this->post('/api/v1/admin/published-articles', [
+            'title' => 'News Selection and Audience Engagement on X',
+            'authors' => json_encode([
+                [
+                    'name' => 'Lead Author',
+                    'affiliation' => 'University of Calabar',
+                    'orcid' => null,
+                ],
+            ]),
+            'abstract' => 'Abstract for an article published ahead of its official issue date for DOI registration.',
+            'article_type' => 'Research Article',
+            'published_at' => $futureDate,
+            'volume_number' => 1,
+            'issue_number' => 1,
+            'status' => 'published',
+            'pdf' => $pdf,
+        ])->assertCreated()
+            ->assertJsonPath('data.slug', 'news-selection-and-audience-engagement-on-x');
+
+        $this->getJson('/api/v1/public/articles')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.slug', 'news-selection-and-audience-engagement-on-x');
+
+        $this->getJson('/api/v1/public/articles/news-selection-and-audience-engagement-on-x')
+            ->assertOk()
+            ->assertJsonPath('data.published_at', $futureDate)
+            ->assertJsonPath('data.has_pdf', true);
+
+        $this->get('/articles/news-selection-and-audience-engagement-on-x/pdf')
+            ->assertOk();
+    }
 }

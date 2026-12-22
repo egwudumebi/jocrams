@@ -15,7 +15,11 @@ class UpdateDownloadRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->has('allowed_tier_ids') && is_string($this->input('allowed_tier_ids'))) {
+        $effectiveVisibility = $this->input('visibility') ?? $this->route('download')?->visibility?->value;
+
+        if ($effectiveVisibility !== Visibility::TierSpecific->value) {
+            $this->merge(['allowed_tier_ids' => null]);
+        } elseif ($this->has('allowed_tier_ids') && is_string($this->input('allowed_tier_ids'))) {
             $decoded = json_decode($this->input('allowed_tier_ids'), true);
             if (is_array($decoded)) {
                 $this->merge(['allowed_tier_ids' => $decoded]);
@@ -34,7 +38,7 @@ class UpdateDownloadRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:5000'],
             'category_id' => ['nullable', 'exists:categories,id'],
             'visibility' => ['sometimes', Rule::enum(Visibility::class)],
-            'allowed_tier_ids' => ['required_if:visibility,tier_specific', 'array', 'min:1'],
+            'allowed_tier_ids' => ['nullable', 'required_if:visibility,tier_specific', 'array', 'min:1'],
             'allowed_tier_ids.*' => ['integer', 'exists:membership_tiers,id'],
             'is_active' => ['sometimes', 'boolean'],
             'file' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:25600'],

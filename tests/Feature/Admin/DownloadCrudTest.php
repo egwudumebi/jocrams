@@ -129,4 +129,31 @@ class DownloadCrudTest extends TestCase
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['allowed_tier_ids']);
     }
+
+    public function test_public_download_succeeds_when_empty_allowed_tier_ids_is_sent(): void
+    {
+        Sanctum::actingAs(User::query()->where('email', 'admin@jocrams.test')->first());
+
+        $create = $this->post('/api/v1/admin/downloads', [
+            'title' => 'JOCRAMS Volume 1, Issue 1',
+            'visibility' => 'public',
+            'allowed_tier_ids' => '[]',
+            'is_active' => true,
+            'file' => UploadedFile::fake()->create('vol1-issue1.pdf', 100, 'application/pdf'),
+        ]);
+
+        $create->assertCreated()
+            ->assertJsonPath('data.visibility', 'public')
+            ->assertJsonPath('data.allowed_tier_ids', null);
+
+        $uuid = $create->json('data.uuid');
+
+        $this->putJson("/api/v1/admin/downloads/{$uuid}", [
+            'title' => 'JOCRAMS Volume 1, Issue 1 (Final)',
+            'visibility' => 'public',
+            'allowed_tier_ids' => [],
+        ])->assertOk()
+            ->assertJsonPath('data.visibility', 'public')
+            ->assertJsonPath('data.allowed_tier_ids', null);
+    }
 }

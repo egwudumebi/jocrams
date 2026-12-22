@@ -108,7 +108,7 @@ function buildPayload() {
         description: form.value.description || null,
         visibility: form.value.visibility,
         is_active: form.value.is_active,
-        allowed_tier_ids: form.value.visibility === 'tier_specific' ? form.value.allowed_tier_ids : [],
+        allowed_tier_ids: form.value.visibility === 'tier_specific' ? form.value.allowed_tier_ids : null,
     };
 }
 

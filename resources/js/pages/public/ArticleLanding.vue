@@ -211,11 +211,7 @@ function orcidUrl(orcid) {
                     <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
                         <h2 class="font-display text-xl font-bold text-slate-900">How to cite</h2>
                         <p class="mt-3 text-sm leading-relaxed text-slate-700">{{ article.citation }}</p>
-                        <p v-if="!article.doi" class="mt-3 text-xs text-slate-500">
-                            DOI will be registered with Crossref after membership approval. This page is the permanent
-                            landing URL for that future DOI.
-                        </p>
-                        <p v-else class="mt-3 text-sm">
+                        <p v-if="article.doi" class="mt-3 text-sm">
                             <a :href="`https://doi.org/${article.doi}`" class="text-institutional hover:underline" target="_blank" rel="noopener noreferrer">
                                 https://doi.org/{{ article.doi }}
                             </a>

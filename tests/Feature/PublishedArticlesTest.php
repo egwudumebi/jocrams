@@ -166,4 +166,25 @@ class PublishedArticlesTest extends TestCase
         $this->get('/articles/news-selection-and-audience-engagement-on-x/pdf')
             ->assertOk();
     }
+
+    public function test_current_issue_complete_pdf_endpoint_serves_public_issue_download(): void
+    {
+        $admin = User::query()->where('email', 'admin@jocrams.test')->firstOrFail();
+        Sanctum::actingAs($admin);
+
+        $this->post('/api/v1/admin/downloads', [
+            'title' => 'JOCRAMS Volume 1, Issue 1, December 2026: Complete Journal',
+            'visibility' => 'public',
+            'is_active' => true,
+            'file' => UploadedFile::fake()->create('JOCRAMS_Volume_01_Issue_1_2026.pdf', 500, 'application/pdf'),
+        ])->assertCreated();
+
+        $this->getJson('/api/v1/public/articles/current-issue')
+            ->assertOk()
+            ->assertJsonPath('data.complete_issue_pdf_url', '/articles/current-issue/pdf');
+
+        $this->get('/articles/current-issue/pdf')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { BookOpenIcon } from '@heroicons/vue/24/outline';
+import { ArrowDownTrayIcon, BookOpenIcon } from '@heroicons/vue/24/outline';
 import { publicApi } from '../../api/client';
 import { useSiteBranding } from '../../composables/useSiteBranding';
 import JournalTitle from '../../components/JournalTitle.vue';
@@ -9,6 +9,7 @@ import JournalTitle from '../../components/JournalTitle.vue';
 const { branding, loadBranding } = useSiteBranding();
 const issue = ref(null);
 const articles = ref([]);
+const completeIssuePdfUrl = ref(null);
 const loading = ref(true);
 
 onMounted(async () => {
@@ -17,6 +18,7 @@ onMounted(async () => {
         const { data } = await publicApi().get('/articles/current-issue');
         issue.value = data.data?.issue || null;
         articles.value = data.data?.articles || [];
+        completeIssuePdfUrl.value = data.data?.complete_issue_pdf_url || null;
     } finally {
         loading.value = false;
     }
@@ -38,7 +40,17 @@ onMounted(async () => {
                 <p v-if="issue?.label" class="mt-4 text-lg font-semibold text-institutional">
                     {{ issue.label }}
                 </p>
-                <div class="mt-6">
+                <div class="mt-6 flex flex-wrap items-center gap-3">
+                    <a
+                        v-if="completeIssuePdfUrl"
+                        :href="completeIssuePdfUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn-institutional inline-flex items-center gap-2 !rounded-xl"
+                    >
+                        <ArrowDownTrayIcon class="size-5" aria-hidden="true" />
+                        Download Complete Issue (PDF)
+                    </a>
                     <RouterLink to="/articles" class="btn-secondary !rounded-xl">Browse all articles</RouterLink>
                 </div>
             </div>

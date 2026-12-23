@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CurrentIssuePdfController;
 use App\Http\Controllers\PublishedArticlePdfController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SwaggerDocumentationController;
@@ -15,6 +16,9 @@ if (config('openapi.enabled')) {
 }
 
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+
+Route::get('/articles/current-issue/pdf', CurrentIssuePdfController::class)
+    ->name('articles.current-issue.pdf');
 
 Route::get('/articles/{slug}/pdf', PublishedArticlePdfController::class)
     ->where('slug', '[A-Za-z0-9\-]+')

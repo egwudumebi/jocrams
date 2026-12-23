@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Public;
 
 use App\Enums\JournalIssueStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\CurrentIssuePdfController;
 use App\Models\JournalIssue;
 use App\Models\PublishedArticle;
 use App\Support\Journal\PublishedArticlePresenter;
@@ -118,8 +119,12 @@ class PublishedArticleController extends Controller
             ->map(fn (PublishedArticle $article) => PublishedArticlePresenter::toArray($article))
             ->values();
 
+        $completeIssueDownload = CurrentIssuePdfController::resolveDownload();
+
         return response()->json([
             'data' => [
+                'complete_issue_pdf_url' => $completeIssueDownload ? '/articles/current-issue/pdf' : null,
+                'complete_issue_pdf_title' => $completeIssueDownload?->title,
                 'issue' => $issue ? [
                     'uuid' => $issue->uuid,
                     'title' => $issue->title,
